@@ -27,7 +27,7 @@ public class RentalManager {
             return null;
         }
 
-        if (!vehicle.getStatus().equals("Available")) {
+        if (!vehicle.isAvailable()) {
             return null;
         }
 
@@ -40,16 +40,72 @@ public class RentalManager {
                 rentalId, customer, vehicle, rentalDate, returnDate);
 
         vehicle.setStatus("Rented");
+        vehicle.incrementTotalRentals();
         rentals.add(rental);
 
         return rental;
     }
 
+    public boolean addLoadedRental(Rental rental) {
+        if (rental == null || rental.getRentalId() == null
+                || rental.getRentalId().trim().isEmpty()
+                || findRental(rental.getRentalId()) != null) {
+            return false;
+        }
+        rentals.add(rental);
+        return true;
+    }
+
+    public void replaceVehicleReferences(String vehicleId,
+                                         Vehicle replacement) {
+        if (vehicleId == null || replacement == null) {
+            return;
+        }
+        for (Rental rental : rentals) {
+            if (rental.getVehicle() != null
+                    && rental.getVehicle().getVehicleId() != null
+                    && rental.getVehicle().getVehicleId()
+                            .equalsIgnoreCase(vehicleId)) {
+                rental.setVehicle(replacement);
+            }
+        }
+    }
+
+    public boolean hasDateConflict(String vehicleId, LocalDate start,
+                                   LocalDate end) {
+        if (vehicleId == null || start == null || end == null
+                || !end.isAfter(start)) {
+            return false;
+        }
+
+        for (Rental rental : rentals) {
+            if (rental == null || rental.getVehicle() == null
+                    || rental.getVehicle().getVehicleId() == null
+                    || rental.getRentalDate() == null
+                    || rental.getReturnDate() == null
+                    || !"ACTIVE".equalsIgnoreCase(rental.getStatus())) {
+                continue;
+            }
+
+            if (vehicleId.equalsIgnoreCase(
+                    rental.getVehicle().getVehicleId())
+                    && start.isBefore(rental.getReturnDate())
+                    && end.isAfter(rental.getRentalDate())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public Rental findRental(String rentalId) {
+        if (rentalId == null) {
+            return null;
+        }
 
         for (Rental rental : rentals) {
 
-            if (rental.getRentalId().equalsIgnoreCase(rentalId)) {
+            if (rental.getRentalId() != null
+                    && rental.getRentalId().equalsIgnoreCase(rentalId)) {
                 return rental;
             }
         }

@@ -2,7 +2,6 @@ package gui;
 
 import javax.swing.*;
 import java.awt.*;
-import javax.swing.border.EmptyBorder;
 
 import model.Customer;
 import manager.CustomerManager;
@@ -19,17 +18,17 @@ public class RegisterFrame extends JFrame {
 
     public RegisterFrame(CustomerManager customerManager) {
 
+        UITheme.init();
         this.customerManager = customerManager;
 
-        setTitle("RentWheels - Create account");
+        setTitle("Rent a Car - Create account");
         setSize(520, 560);
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         setLocationRelativeTo(null);
         setResizable(false);
 
-        JPanel panel = new JPanel(new GridBagLayout());
-        panel.setBackground(UITheme.SURFACE);
-        panel.setBorder(new EmptyBorder(24, 40, 24, 40));
+        CyberGridPanel root = new CyberGridPanel(new GridBagLayout());
+        CyberCard panel = new CyberCard(new GridBagLayout());
 
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(10, 10, 10, 10);
@@ -51,7 +50,7 @@ public class RegisterFrame extends JFrame {
         gbc.gridx = 0;
         panel.add(new JLabel("Full Name:"), gbc);
 
-        nameField = new JTextField(15);
+        nameField = new CyberTextField(15);
         UITheme.styleField(nameField);
         gbc.gridx = 1;
         panel.add(nameField, gbc);
@@ -61,7 +60,7 @@ public class RegisterFrame extends JFrame {
         gbc.gridx = 0;
         panel.add(new JLabel("Username:"), gbc);
 
-        usernameField = new JTextField(15);
+        usernameField = new CyberTextField(15);
         UITheme.styleField(usernameField);
         gbc.gridx = 1;
         panel.add(usernameField, gbc);
@@ -71,7 +70,7 @@ public class RegisterFrame extends JFrame {
         gbc.gridx = 0;
         panel.add(new JLabel("Password:"), gbc);
 
-        passwordField = new JPasswordField(15);
+        passwordField = new CyberPasswordField(15);
         UITheme.styleField(passwordField);
         gbc.gridx = 1;
         panel.add(passwordField, gbc);
@@ -81,7 +80,7 @@ public class RegisterFrame extends JFrame {
         gbc.gridx = 0;
         panel.add(new JLabel("Phone:"), gbc);
 
-        phoneField = new JTextField(15);
+        phoneField = new CyberTextField(15);
         UITheme.styleField(phoneField);
         gbc.gridx = 1;
         panel.add(phoneField, gbc);
@@ -95,7 +94,8 @@ public class RegisterFrame extends JFrame {
 
         panel.add(registerButton, gbc);
 
-        add(panel);
+        root.add(panel);
+        setContentPane(root);
 
         registerButton.addActionListener(e -> registerCustomer());
 

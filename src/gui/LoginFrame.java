@@ -2,8 +2,6 @@ package gui;
 
 import javax.swing.*;
 import java.awt.*;
-import javax.swing.border.EmptyBorder;
-
 import model.*;
 import manager.*;
 
@@ -17,41 +15,54 @@ public class LoginFrame extends JFrame {
     private VehicleManager vehicleManager;
     private RentalManager rentalManager;
     private Admin admin;
+    private PromoManager promoManager;
 
     public LoginFrame( CustomerManager customerManager,
         VehicleManager vehicleManager,
         RentalManager rentalManager,
         Admin admin) {
+        this(customerManager, vehicleManager, rentalManager, admin,
+                new PromoManager());
+    }
 
+    public LoginFrame(CustomerManager customerManager,
+                      VehicleManager vehicleManager,
+                      RentalManager rentalManager,
+                      Admin admin,
+                      PromoManager promoManager) {
         this.customerManager = customerManager;
         this.vehicleManager = vehicleManager;
         this.rentalManager = rentalManager;
         this.admin = admin;
-        UITheme.setup();
-        setTitle("RentWheels - Sign in");
+        this.promoManager = promoManager == null
+                ? new PromoManager() : promoManager;
+        UITheme.init();
+        setTitle("Rent a Car - Sign in");
         setSize(920, 620);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
         setResizable(false);
-        setLayout(new BorderLayout());
+        CyberGridPanel root = new CyberGridPanel(new BorderLayout(24, 24));
+        root.setBorder(BorderFactory.createEmptyBorder(34, 34, 34, 34));
 
         JPanel brand = new JPanel();
-        brand.setBackground(UITheme.NAVY);
+        brand.setBackground(new Color(17, 20, 32, 235));
+        brand.setOpaque(false);
         brand.setPreferredSize(new Dimension(390, 620));
         brand.setLayout(new GridBagLayout());
         JPanel brandContent = new JPanel();
         brandContent.setOpaque(false);
         brandContent.setLayout(new BoxLayout(brandContent, BoxLayout.Y_AXIS));
-        JLabel mark = new JLabel("R");
-        mark.setForeground(Color.WHITE);
-        mark.setFont(new Font("Segoe UI", Font.BOLD, 42));
+        JLabel mark = new JLabel("[ RW ]");
+        mark.setForeground(UITheme.CYAN);
+        mark.setFont(UITheme.FONT_H1);
         mark.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JLabel name = new JLabel("RentWheels");
-        name.setForeground(Color.WHITE);
+        JLabel name = new JLabel("Rent a Car");
+        name.setForeground(UITheme.TEXT);
         name.setFont(UITheme.FONT_H1);
         name.setAlignmentX(Component.LEFT_ALIGNMENT);
         JLabel tagline = new JLabel("<html><body style='width:230px'>Move freely. Manage every journey from one premium workspace.</body></html>");
-        tagline.setForeground(new Color(203, 213, 225));
+        tagline.setForeground(UITheme.MUTED);
         tagline.setFont(UITheme.FONT_BODY);
         tagline.setAlignmentX(Component.LEFT_ALIGNMENT);
         brandContent.add(mark);
@@ -61,8 +72,7 @@ public class LoginFrame extends JFrame {
         brandContent.add(tagline);
         brand.add(brandContent);
 
-        JPanel form = new JPanel(new GridBagLayout());
-        form.setBackground(UITheme.SURFACE);
+        CyberCard form = new CyberCard(new GridBagLayout());
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridx = 0;
         gbc.weightx = 1;
@@ -82,14 +92,14 @@ public class LoginFrame extends JFrame {
         JLabel userLabel = new JLabel("Username");
         userLabel.setFont(UITheme.FONT_BUTTON);
         gbc.gridy = 3; form.add(userLabel, gbc);
-        usernameField = new JTextField();
+        usernameField = new CyberTextField();
         UITheme.styleField(usernameField);
         gbc.gridy = 4; form.add(usernameField, gbc);
 
         JLabel passLabel = new JLabel("Password");
         passLabel.setFont(UITheme.FONT_BUTTON);
         gbc.gridy = 5; form.add(passLabel, gbc);
-        passwordField = new JPasswordField();
+        passwordField = new CyberPasswordField();
         UITheme.styleField(passwordField);
         gbc.gridy = 6; form.add(passwordField, gbc);
 
@@ -97,9 +107,7 @@ public class LoginFrame extends JFrame {
         roleLabel.setFont(UITheme.FONT_BUTTON);
         gbc.gridy = 7; form.add(roleLabel, gbc);
         roleBox = new JComboBox<>(new String[]{"Admin", "Customer"});
-        roleBox.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(UITheme.BORDER),
-                new EmptyBorder(7, 10, 7, 10)));
+        UITheme.styleComboBox(roleBox);
         gbc.gridy = 8; form.add(roleBox, gbc);
 
         JButton loginButton = UITheme.primaryButton("Sign in");
@@ -107,8 +115,9 @@ public class LoginFrame extends JFrame {
         JButton registerButton = UITheme.secondaryButton("Create customer account");
         gbc.gridy = 10; gbc.insets = new Insets(5, 54, 5, 54); form.add(registerButton, gbc);
 
-        add(brand, BorderLayout.WEST);
-        add(form, BorderLayout.CENTER);
+        root.add(brand, BorderLayout.WEST);
+        root.add(form, BorderLayout.CENTER);
+        setContentPane(root);
         loginButton.addActionListener(e -> login());
         registerButton.addActionListener(e -> new RegisterFrame(customerManager));
         getRootPane().setDefaultButton(loginButton);
@@ -142,8 +151,8 @@ public class LoginFrame extends JFrame {
                         admin,
                         vehicleManager,
                         customerManager,
-                        rentalManager
-);
+                        rentalManager,
+                        promoManager);
 
             } else {
 
@@ -164,7 +173,8 @@ public class LoginFrame extends JFrame {
                     vehicleManager,
                     customerManager,
                     rentalManager,
-                    admin
+                    admin,
+                    promoManager
                 );
 
             } else {

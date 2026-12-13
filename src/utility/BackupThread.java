@@ -27,7 +27,8 @@ public class BackupThread extends Thread {
                 String[] files = {
                     "data/vehicles.txt",
                     "data/customers.txt",
-                    "data/rentals.txt"
+                    "data/rentals.txt",
+                    "data/promos.txt"
                 };
 
                 for (String filePath : files) {

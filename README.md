@@ -17,6 +17,10 @@ $env:RENTWHEELS_ADMIN_PASSWORD = "choose-a-strong-password"
 
 Administrator username: `admin`. If the environment variable is unset, administrator sign-in is disabled; customer registration and sign-in remain available.
 
+## One-click launcher
+
+Double-click `run.bat` from File Explorer. It compiles the current Java sources and launches the application. If `RENTWHEELS_ADMIN_PASSWORD` is not set, it securely prompts for an administrator password for that launch.
+
 ## Compile and run
 
 Run these commands from the project root:

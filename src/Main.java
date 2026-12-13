@@ -14,16 +14,19 @@ public class Main {
         VehicleManager vehicleManager = new VehicleManager();
         CustomerManager customerManager = new CustomerManager();
         RentalManager rentalManager = new RentalManager();
+        PromoManager promoManager = new PromoManager();
 
         // Load saved data
         FileHandler.loadVehicles(vehicleManager);
         FileHandler.loadCustomers(customerManager);
+        FileHandler.loadPromos(promoManager);
 
         FileHandler.loadRentals(
                 rentalManager,
                 customerManager,
                 vehicleManager
         );
+        FileHandler.reconcileVehicleStatuses(vehicleManager, rentalManager);
 
         // Configure the administrator password outside source control.
         String adminPassword = System.getenv("RENTWHEELS_ADMIN_PASSWORD");
@@ -47,7 +50,8 @@ public class Main {
             customerManager,
             vehicleManager,
             rentalManager,
-            admin
+            admin,
+            promoManager
         );
     }
 }

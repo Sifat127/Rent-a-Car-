@@ -1,10 +1,10 @@
 # Rent A Car Management System
 ## Product Requirements Document
 
-**Document status:** Approved for technical review
-**Version:** 1.0
+**Document status:** Updated to reflect the implemented Stage 1–4 feature set
+**Version:** 2.0
 **Prepared:** 14 December 2026
-**Product name:** RentWheels (application branding implemented in the source UI)
+**Product name:** Rent a Car
 **Platform:** Java desktop application using Swing
 
 ---
@@ -15,17 +15,18 @@
 |---|---|
 | Document owner | Rent A Car Management System project |
 | Primary audience | Developers, testers, system administrators, academic reviewers |
-| Source of truth | Files under `src/`, `data/`, and `Rent-A-Car.jar` |
+| Source of truth | Java sources under `src/`, local data under `data/`, and the launcher/build scripts |
 | Database | No SQL database identified; pipe-delimited text files are used |
-| Build system | No Maven or Gradle build file identified |
+| Build system | Windows PowerShell launcher; no Maven or Gradle build file |
 | Java runtime | Java 25 runtime used for verification; source contains no module/build constraints |
-| Current interface | Java Swing with a custom navy/blue theme |
+| Current interface | Java Swing with the dark cyan/violet `UITheme` design system |
 
 ### Version History
 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-14 | Initial PRD derived from source inspection |
+| 2.0 | 2026-12-14 | Updated for customer booking/loyalty, safe persistence, invoices/CSV, and admin operations |
 
 ### Status Definitions
 
@@ -74,9 +75,9 @@
 
 ## 3. Executive Summary
 
-The Rent A Car Management System is a Java desktop application for maintaining vehicles, customer accounts, rental bookings, rental returns, bills, reports, and automatic backups. It uses Swing for presentation and in-memory manager classes for business operations. Persistent records are stored in pipe-delimited text files under `data/`.
+The Rent A Car Management System is a Java desktop application for maintaining a vehicle fleet, customer accounts, rental bookings and returns, promotions, invoices, reports, and automatic backups. It uses themed Swing panels and in-memory manager classes for business operations. Persistent records are stored in backward-compatible pipe-delimited text files under `data/`; file saves use temporary files and replacement moves.
 
-The application supports two implemented roles: an administrator and a customer. The administrator can manage vehicles and customers, review rentals, process returns, and view reports. Customers can register, log in, browse vehicles, book a vehicle for a positive number of days, review rental history, and update their profile.
+The application supports two roles: an administrator and a customer. Administrators can manage vehicles and customer account restrictions, review rentals, inspect returns, manage promotions, review fleet alerts, and export reports. Customers can register, search/filter vehicles, configure dated bookings with optional drivers/add-ons/promotions, review HTML invoices and rental history, and update their profile. Loyalty points and account restriction status are persisted with customer records.
 
 The system is operational but not a database-backed enterprise application. It has no Maven/Gradle build configuration, SQL database, network API, payment gateway, encrypted password storage, or formal transaction mechanism.
 
@@ -85,11 +86,12 @@ The system is operational but not a database-backed enterprise application. It h
 This project demonstrates a complete small-scale rental workflow using Java object-oriented classes and Swing UI components. The entry point is `src/Main.java`. At startup:
 
 1. A theme is initialized.
-2. `VehicleManager`, `CustomerManager`, and `RentalManager` are created.
-3. Vehicles, customers, and rentals are loaded from text files.
-4. An administrator account is created in memory; its password is read from the `RENTWHEELS_ADMIN_PASSWORD` environment variable.
-5. `BackupThread` starts as a daemon thread.
-6. `LoginFrame` is displayed.
+2. `VehicleManager`, `CustomerManager`, `RentalManager`, and `PromoManager` are created.
+3. Vehicles, customers, promotions, and rentals are loaded from text files.
+4. Vehicle statuses are reconciled against active rentals while preserving vehicles explicitly in maintenance.
+5. An administrator account is created in memory; its password is read from the `RENTWHEELS_ADMIN_PASSWORD` environment variable.
+6. `BackupThread` starts as a daemon thread.
+7. `LoginFrame` is displayed.
 
 The application is self-contained and intended for local desktop use.
 
@@ -103,7 +105,11 @@ The system centralizes the basic records needed to operate a small vehicle renta
 - Customer records and credentials
 - Rental activation and completion
 - Automatic charge calculation
-- Text-file bills
+- HTML invoices for browser viewing/printing or browser “Save as PDF”
+- Rental and report-summary CSV exports
+- Loyalty tiers, points, and customer booking restrictions
+- Promo code management and validated booking discounts
+- Fleet fitness/service alerts and maintenance status
 - Live operational reports
 - Periodic backup snapshots
 
@@ -124,15 +130,17 @@ Traditional rental operations often rely on disconnected records, making vehicle
 
 | Traditional problem | Existing implementation |
 |---|---|
-| Unclear vehicle availability | Vehicle status is stored as `Available` or `Rented` |
+| Unclear vehicle availability | Vehicle status is stored as `Available`, `Rented`, or `Maintenance` |
 | Manual booking records | `RentalManager.bookVehicle()` creates a rental and updates status |
 | Disorganized customer records | `CustomerManager` maintains registered customers |
 | Manual return tracking | Rental return changes status and restores vehicle availability |
 | Manual charge calculation | `Rental` calculates days and charge from the daily rate |
-| Missing bills | `FileHandler.generateBill()` creates a text invoice |
-| No operational summary | `ReportsPanel` calculates live counts and completed revenue |
+| Return charge omissions | Inspection fees and overdue fines are calculated at return |
+| Missing customer incentives | Loyalty tier/points are persisted and earned for qualifying returns |
+| Limited operational visibility | Reports show fleet alerts, promotions, and completed revenue |
+| Manual report preparation | Rental and report-summary data can be exported to CSV |
 
-Remaining limitations include lack of concurrency control, payment state, real conflict reservations, and transactional database integrity.
+Remaining limitations include lack of concurrency control, payment state, and transactional database integrity across multiple files.
 
 ## 7. Project Purpose
 
@@ -157,9 +165,12 @@ The purpose is to provide a functional, maintainable Java desktop prototype for 
 |---|---|
 | Centralize rental data | Text files hold vehicles, customers, and rentals |
 | Improve availability tracking | Vehicle status changes during booking and return |
-| Reduce billing errors | Charge is calculated from rental duration and daily rate |
+| Reduce billing errors | Base charge is calculated from duration/rate; options, discounts, inspection, and late fees are included in final total |
 | Provide customer self-service | Customer registration and vehicle booking |
 | Generate operational reports | Live totals, status counts, and completed revenue |
+| Manage fleet condition | Fitness expiry, service intervals, and maintenance alerts |
+| Encourage repeat use | Loyalty tiers/points and promo-code discounts |
+| Reduce manual reporting | HTML invoices and spreadsheet-compatible CSV exports |
 | Protect against local data loss | Periodic copies are stored in `data/backups/` |
 
 ## 10. Project Scope
@@ -169,25 +180,28 @@ The purpose is to provide a functional, maintainable Java desktop prototype for 
 - Administrator authentication
 - Customer authentication
 - Customer registration
-- Vehicle add, update, search, and delete
-- Customer update and delete
+- Vehicle add, update, live search/category filter/price sort, maintenance toggle, and delete
+- Customer update/delete, blacklist/unblock, and loyalty status
 - Customer rental history
-- Customer vehicle booking
+- Customer vehicle booking with start date, duration, add-ons, driver option, and promo code
 - Rental filtering
-- Vehicle return processing
-- Text bill generation
-- Operational reports
+- Inspected returns with fuel/damage charges, overdue fees, and loyalty rewards
+- HTML invoice generation and browser print/PDF workflow
+- Rental and report-summary CSV export with UTF-8 BOM
+- Operational reports with fleet alerts, promo management, and final-total revenue
+- Fitness-expiry and service-due tracking
+- Backward-compatible loading and per-file atomic persistence
 - Automatic data backup every five minutes
-- Modern Swing sidebar navigation and themed components
+- Modern themed Swing sidebar navigation, live search, and toast notifications
 
 ### Partial
 
-- Date selection: customers enter duration rather than explicit start/end dates
-- Vehicle loading: active rented status is not preserved during startup
-- Customer deletion: can delete a customer without database-style foreign-key checks
-- Authentication: plain-text credentials and no session abstraction
-- Billing: bill text is generated but no payment status or payment collection exists
-- Reporting: completed rentals determine revenue; active rental revenue is excluded
+- Authentication uses plain-text customer passwords and has no session abstraction.
+- File replacement is atomic per file, but multi-file operations are not database transactions.
+- HTML invoices can be printed or saved as PDF by a browser; no native PDF renderer is included.
+- Customer deletion is guarded for active rentals, but there is no durable foreign-key/history constraint.
+- Payment state and payment collection are not modeled.
+- Booking conflict checks cover overlapping active rentals; there is no reservation hold or concurrent-user service.
 
 ### Missing or Not Implemented
 
@@ -195,8 +209,8 @@ The purpose is to provide a functional, maintainable Java desktop prototype for 
 - Password hashing
 - Email/SMS notifications
 - Online payments
-- Digital PDF/print invoice UI
-- Maintenance tracking
+- Native PDF generation
+- Maintenance history and work-order tracking (current support is status and alert based)
 - GPS or vehicle telemetry
 - Multi-user concurrent/server operation
 - Role hierarchy beyond Administrator and Customer
@@ -223,17 +237,19 @@ See [Development Roadmap](#33-development-roadmap).
 - Administrator ID/name/username are `A001 / Administrator / admin`; the password is supplied through `RENTWHEELS_ADMIN_PASSWORD`. If unset, administrator login is disabled.
 - Can view Overview, Vehicles, Customers, and Rentals.
 - Can add, update, search, and delete available vehicles.
+- Can view loyalty/account status and flag or unblock eligible customers.
 - Can update and delete eligible customers.
 - Can view customer rental history.
-- Can process a rental return and create a bill.
-- Can view live reports.
+- Can process an inspected return, apply late/damage/fuel fees, and award loyalty points.
+- Can manage promotions, review fleet alerts, open invoices, and export reports.
 
 ### Customer
 
 - Self-registers or is loaded from `data/customers.txt`.
-- Can search available vehicle records.
-- Can book a vehicle for a positive duration.
-- Can view active/completed personal rentals.
+- Can search, filter, and sort available vehicles.
+- Can book a vehicle for explicit dates/duration with optional driver, add-ons, and valid promo.
+- Can view active/completed personal rentals and open invoices.
+- Can earn and view loyalty points/tier; blacklisted accounts cannot create new bookings.
 - Can update name, phone, and password.
 
 ### Role-Permission Matrix
@@ -248,6 +264,7 @@ See [Development Roadmap](#33-development-roadmap).
 | View own rental history | No | Yes |
 | Book vehicle | No | Yes |
 | Process return | Yes | No |
+| Manage promo codes | Yes | Redeem valid codes |
 | Update own profile | No | Yes |
 | Update other customers | Yes | No |
 | View reports | Yes | No |
@@ -262,9 +279,15 @@ BR-004: A rental return date must be after a rental start date.
 BR-005: Booking changes vehicle status to `Rented`.
 BR-006: Return changes rental status to `COMPLETED` and vehicle status to `Available`.
 BR-007: The charge equals daily rate multiplied by rental days.
+BR-007a: The final total includes selected booking options/discounts and any return settlement charges.
 BR-008: Rental and vehicle changes must be written to persistent files.
 BR-009: Administrator and customer workspaces must remain separated.
 BR-010: Data files must be backed up periodically.
+BR-011: A blacklisted customer must not create new bookings.
+BR-012: Booking totals must account for the selected driver, add-ons, and valid promo discount.
+BR-013: Return settlement must include inspection fees and overdue fines before completion.
+BR-014: Qualifying on-time returns without damage must award loyalty points.
+BR-015: Legacy pipe-delimited rows with fewer columns must continue loading with safe defaults.
 
 ## 14. Functional Requirements
 
@@ -279,17 +302,25 @@ BR-010: Data files must be backed up periodically.
 | FR-007 | Delete vehicle | Administrator | High | Selected vehicle | Delete or block when rented | Implemented |
 | FR-008 | Update customer | Administrator/Customer | High | Name, phone, password | Updated profile | Implemented |
 | FR-009 | Delete customer | Administrator | Medium | Selected customer | Delete eligible customer | Implemented/Partial |
-| FR-010 | Book vehicle | Customer | High | Vehicle, positive duration | Rental record, bill, status change | Implemented |
+| FR-010 | Book vehicle | Customer | High | Available vehicle, dates/duration, options | Rental record, invoice, status change | Implemented |
 | FR-011 | Calculate rental charge | Customer/Admin | High | Daily rate and duration | Rental days and charge | Implemented |
-| FR-012 | Process return | Administrator | High | Selected rental | Completed status and available vehicle | Implemented |
-| FR-013 | Generate bill | Administrator/Customer | Medium | Completed/created rental | `data/bills/<id>_bill.txt` | Implemented |
+| FR-012 | Process inspected return | Administrator | High | Active rental, inspection values | Completed status, settlement, vehicle status | Implemented |
+| FR-013 | Generate invoice | Administrator/Customer | Medium | Rental record | HTML invoice in `data/bills/` | Implemented |
 | FR-014 | Filter rentals | Admin/Customer | Medium | All/active/completed | Filtered table | Implemented |
 | FR-015 | Customer rental history | Administrator/Customer | Medium | Customer ID or login | Rental details | Implemented |
-| FR-016 | Generate reports | Administrator | Medium | Managers/current data | Live report cards | Implemented |
+| FR-016 | Generate reports | Administrator | Medium | Managers/current data | KPIs, fleet alerts, promo list, CSV export | Implemented |
 | FR-017 | Back up data | System | Medium | Existing text files | Timestamped backup folder | Implemented |
-| FR-018 | Explicit rental start/end date selection | Customer | Medium | Start and end date | Validated booking | Proposed |
+| FR-018 | Select rental start date and duration | Customer | Medium | Start date and duration | Validated booking with computed end date | Implemented |
 | FR-019 | Payment processing | Admin/Customer | High | Payment method/amount | Payment record | Proposed |
 | FR-020 | SQL persistence | System | High | CRUD operations | Relational database | Proposed |
+| FR-021 | Search, filter, and sort vehicles live | Admin/Customer | Medium | Query, category, price order | Updated vehicle table | Implemented |
+| FR-022 | Prevent restricted customers from booking | Customer | High | Customer account status | Booking blocked with feedback | Implemented |
+| FR-023 | Calculate driver, add-on, and promo pricing | Customer | High | Booking options and valid promo | Final booking total | Implemented |
+| FR-024 | Track fitness expiry and service interval | Administrator | Medium | Fitness date and rental count | Highlighted fleet alerts | Implemented |
+| FR-025 | Maintain customer loyalty and blacklist state | Admin/Customer | Medium | Customer actions and returns | Persisted points/tier/restriction | Implemented |
+| FR-026 | Export rental and report data | Administrator | Medium | Current manager data | UTF-8 BOM CSV files | Implemented |
+| FR-027 | Load old and extended text-file rows | System | High | Existing or extended records | Safe defaults for absent columns | Implemented |
+| FR-028 | Back up promo data | System | Medium | `data/promos.txt` | Timestamped promo snapshot | Implemented |
 
 ## 15. Detailed Module Specifications
 
@@ -335,9 +366,9 @@ BR-010: Data files must be backed up periodically.
 
 - **Purpose:** Maintain the vehicle fleet.
 - **Implementation:** `VehiclePanel.java`, `VehicleManager.java`, `Vehicle` and subclasses.
-- **Features:** add, update, search, show all, delete.
-- **Categories:** `Car`, `Bike`, `Truck`.
-- **Validation:** non-empty fields, positive daily rate, unique vehicle ID.
+- **Features:** add/update/delete, live search, category filtering, price sorting, maintenance toggle, fitness-expiry and service-due alerts.
+- **Categories:** `Car`, `Bike`, `Truck`, `Van`.
+- **Validation:** non-empty fields, positive daily rate, unique vehicle ID, optional ISO fitness expiry date.
 - **Persistence:** `data/vehicles.txt`.
 - **Status:** Implemented.
 
@@ -345,8 +376,8 @@ BR-010: Data files must be backed up periodically.
 
 - **Purpose:** View/update customer records and rental history.
 - **Implementation:** `CustomerPanel.java`, `CustomerManager.java`.
-- **Features:** search, update, rental history, delete.
-- **Delete protection:** active-rental customers are blocked.
+- **Features:** search, update, rental history, delete, loyalty/tier display, and blacklist/unblock.
+- **Delete protection:** customers with active rentals are blocked.
 - **Persistence:** `data/customers.txt`.
 - **Status:** Implemented/Partial.
 
@@ -354,9 +385,9 @@ BR-010: Data files must be backed up periodically.
 
 - **Purpose:** Create a rental for an available vehicle.
 - **Implementation:** `AvailableVehiclesPanel.java`, `RentalManager.bookVehicle()`.
-- **Inputs:** selected vehicle and duration in whole days.
-- **Logic:** status must be `Available`; return date follows rental date; vehicle becomes `Rented`.
-- **Output:** rental record, text bill, saved data.
+- **Inputs:** available vehicle, start date, duration (1–90 days), driver option, add-ons, optional promo code.
+- **Logic:** blacklisted customers and unavailable vehicles are blocked; active-rental date conflicts are checked; fees/discounts update the total live.
+- **Output:** rental record, HTML invoice, persisted vehicle/rental data, and optional browser launch.
 - **Status:** Implemented.
 
 ### M-008 Rental Management
@@ -364,7 +395,8 @@ BR-010: Data files must be backed up periodically.
 - **Purpose:** Review rental records and process returns.
 - **Implementation:** `RentalPanel.java`, `RentalManager.java`.
 - **Filters:** all, active, completed.
-- **Return behavior:** confirmation, status completion, vehicle availability update, bill generation.
+- **Return behavior:** modal inspection records fuel/body condition, validates major-damage fee, calculates overdue days and late fee, updates final total/status, restores vehicle availability while preserving maintenance, and awards 10 points for on-time undamaged returns.
+- **Actions:** view/print invoice and export rental CSV.
 - **Status:** Implemented.
 
 ### M-009 Customer Rentals
@@ -372,6 +404,7 @@ BR-010: Data files must be backed up periodically.
 - **Purpose:** Show the signed-in customer’s rental history.
 - **Implementation:** `CustomerRentalsPanel.java`.
 - **Filters:** all, active, completed.
+- **Actions:** generate/open HTML invoices.
 - **Status:** Implemented.
 
 ### M-010 Profile
@@ -379,6 +412,7 @@ BR-010: Data files must be backed up periodically.
 - **Purpose:** Update customer name, phone, and optional password.
 - **Implementation:** `CustomerProfilePanel.java`.
 - **Validation:** name and phone must not be empty.
+- **Loyalty card:** tier, points/progress, and account-restriction status.
 - **Persistence:** `data/customers.txt`.
 - **Status:** Implemented.
 
@@ -386,14 +420,16 @@ BR-010: Data files must be backed up periodically.
 
 - **Purpose:** Display live operational totals.
 - **Implementation:** `ReportsPanel.java`.
-- **Metrics:** total vehicles, available, rented, customers, active rentals, completed rentals, completed revenue.
+- **Metrics:** total/available/rented vehicles, customers, active/completed rentals, and completed revenue from final totals.
+- **Operations:** live maintenance/fitness/service alerts, promo creation/toggling, and summary CSV export.
 - **Status:** Implemented.
 
 ### M-012 Billing
 
-- **Purpose:** Generate a text-format bill.
-- **Implementation:** `FileHandler.generateBill()`.
-- **Output:** `data/bills/<RentalId>_bill.txt`.
+- **Purpose:** Generate a print-ready HTML invoice for booking and updated return settlement.
+- **Implementation:** `InvoiceGenerator.java`; legacy text bills remain available through `FileHandler.generateBill()`.
+- **Output:** `data/bills/<RentalId>_invoice.html`; browser may print or save as PDF.
+- **CSV:** `CsvExporter.java` writes rental and report-summary CSV using UTF-8 BOM and RFC 4180 escaping.
 - **Payment:** no payment method or payment state is modeled.
 - **Status:** Partial.
 
@@ -403,6 +439,7 @@ BR-010: Data files must be backed up periodically.
 - **Implementation:** `BackupThread.java`.
 - **Interval:** five minutes.
 - **Destination:** `data/backups/<timestamp>/`.
+- **Coverage:** vehicles, customers, rentals, and promos.
 - **Lifecycle:** daemon thread.
 - **Status:** Implemented.
 
@@ -420,7 +457,8 @@ flowchart LR
     EH --> FH[FileHandler]
     FH --> TXT[(Pipe-delimited text files)]
     BT[BackupThread] --> TXT
-    FH --> BILLS[Text bill files]
+    FH --> BILLS[HTML invoices and legacy text bills]
+    GUI --> CSV[CSV exports]
 ```
 
 ### 16.1 Architectural Layers
@@ -430,8 +468,9 @@ flowchart LR
 | Presentation | `gui/*.java`, `UITheme` | Frames, panels, tables, dialogs, action listeners |
 | Event handling | Action listeners within Swing classes | Capture input and invoke managers |
 | Business logic | `manager/*.java`, domain models | CRUD, rental validation, status, calculations |
-| Persistence integration | `utility/FileHandler.java` | Read/write text records and bills |
-| Local data | `data/*.txt`, backups, bills | Persist application state |
+| Persistence integration | `utility/FileHandler.java` | Backward-compatible text reads, atomic per-file writes, and startup status reconciliation |
+| Invoice/export | `InvoiceGenerator`, `CsvExporter` | Print-ready HTML invoices and UTF-8 BOM CSV reports |
+| Local data | `data/*.txt`, backups, invoices, exports | Persist application state and generated deliverables |
 
 ### 16.2 Architectural Advantages
 
@@ -460,12 +499,14 @@ flowchart LR
 |---|---|
 | `User` | Abstract common user fields and role |
 | `Admin` | Administrator identity |
-| `Customer` | Customer identity and role |
-| `Vehicle` | Abstract vehicle properties and status |
+| `Customer` | Customer identity, loyalty points/tier, and blacklist state |
+| `Vehicle` | Abstract vehicle properties, status, fitness expiry, and rental count |
 | `Car` | Car category |
 | `Bike` | Bike category |
 | `Truck` | Truck category |
-| `Rental` | Customer, vehicle, dates, duration, charge, status |
+| `Van` | Van category |
+| `PromoCode` | Code, percentage, expiry date, and active state |
+| `Rental` | Customer, vehicle, dates, booking options, totals, inspection notes, status |
 
 ### Manager Classes
 
@@ -474,13 +515,17 @@ flowchart LR
 | `VehicleManager` | Add/find/update/delete vehicles |
 | `CustomerManager` | Register/find/update/delete customers |
 | `RentalManager` | Book/find/process/filter rentals |
+| `PromoManager` | Add/find/validate/toggle promo codes |
 
 ### Utility Classes
 
 | Class | Responsibility |
 |---|---|
-| `FileHandler` | Load/save text files and generate bills |
+| `FileHandler` | Backward-compatible load/save, atomic replacement, status reconciliation |
 | `BackupThread` | Copy data files every five minutes |
+| `InvoiceGenerator` | Generate and open print-ready HTML invoices |
+| `CsvExporter` | Export rental and report-summary CSV files |
+| `ToastNotification` | Themed, non-blocking status notifications |
 
 ## 18. Application Workflows
 
@@ -497,8 +542,8 @@ flowchart LR
 
 1. Administrator selects a vehicle action.
 2. Form values are collected.
-3. ID/required fields/rate are validated.
-4. Manager adds or updates the vehicle.
+3. ID/required fields/rate/category/optional fitness date are validated.
+4. Manager adds or updates the vehicle; category, fitness, service, and maintenance details are displayed.
 5. `FileHandler.saveVehicles()` writes the list.
 6. Table refreshes.
 
@@ -512,26 +557,25 @@ flowchart LR
 
 ### 18.4 Booking
 
-1. Customer selects a vehicle.
-2. Vehicle availability is checked.
-3. Customer enters whole-day duration.
-4. Rental and return dates are computed from `LocalDate.now()`.
-5. Rental charge is calculated.
-6. Customer confirms.
-7. Rental ID is generated/checked for uniqueness.
-8. `RentalManager.bookVehicle()` adds the rental and marks vehicle rented.
-9. Rental, vehicle, and bill are saved.
+1. Customer searches/filters vehicles and selects an available vehicle.
+2. Blacklist and current availability are checked.
+3. Customer selects a start date and duration (1–90 days); overlapping active rentals are rejected.
+4. Customer selects self-drive/driver, optional add-ons, and an optional validated promo.
+5. Base, driver, add-on, discount, and final totals update live.
+6. Customer confirms; the application generates a unique rental ID and stores the booking options/final total.
+7. Vehicle is marked rented and its rental count is incremented.
+8. Rental and vehicle data are saved, an HTML invoice is generated, and the customer may open it in a browser.
 
 ### 18.5 Return
 
-1. Administrator selects an active rental.
-2. System rejects already completed rentals.
-3. Administrator confirms physical return.
-4. Rental status becomes `COMPLETED`.
-5. Vehicle status becomes `Available`.
-6. Rental and vehicle files are saved.
-7. Bill is generated.
-8. Rental table refreshes.
+1. Administrator selects an active rental; completed rentals cannot be returned again.
+2. A modal inspection collects fuel level and body condition; major damage requires a non-negative fee.
+3. The application calculates overdue days and a late fee of `overdueDays × dailyRate × 1.5`.
+4. Fuel, damage, and late fees are added to the existing final total and shown before confirmation.
+5. On confirmation, inspection notes and updated total are stored and the rental becomes `COMPLETED`.
+6. Vehicle becomes available unless it remains in maintenance.
+7. An on-time return with no damage awards 10 loyalty points.
+8. Rental, vehicle, and customer files are saved; the HTML invoice is regenerated and may be opened.
 
 ## 19. UML and System Diagrams
 
@@ -553,7 +597,7 @@ flowchart TB
     Managers --> Models
     GUI --> Utility
     Utility --> Files["data/*.txt"]
-    Utility --> Bills["data/bills/*.txt"]
+    Utility --> Bills["HTML invoices and legacy text bills"]
 ```
 
 ### 19.2 Use Case Diagram
@@ -592,7 +636,11 @@ classDiagram
         +getRole()* String
     }
     class Admin
-    class Customer
+    class Customer {
+        -int loyaltyPoints
+        -boolean blacklisted
+        +getLoyaltyTier() String
+    }
     class Vehicle {
         <<abstract>>
         -String vehicleId
@@ -601,30 +649,47 @@ classDiagram
         -String registrationNumber
         -double dailyRate
         -String status
+        -LocalDate fitnessExpiryDate
+        -int totalRentals
         +getCategory()* String
     }
     class Car
     class Bike
     class Truck
+    class Van
+    class PromoCode {
+        -String code
+        -int discountPercent
+        -LocalDate expiryDate
+        -boolean active
+    }
     class Rental {
         -String rentalId
         -LocalDate rentalDate
         -LocalDate returnDate
         -int rentalDays
         -double rentalCharge
+        -double finalTotal
+        -boolean withDriver
+        -String addons
+        -String promoCode
+        -String inspectionNotes
         -String status
     }
     class VehicleManager
     class CustomerManager
     class RentalManager
+    class PromoManager
 
     User <|-- Admin
     User <|-- Customer
     Vehicle <|-- Car
     Vehicle <|-- Bike
     Vehicle <|-- Truck
+    Vehicle <|-- Van
     Rental --> Customer
     Rental --> Vehicle
+    PromoManager --> PromoCode
     VehicleManager --> Vehicle
     CustomerManager --> Customer
     RentalManager --> Rental
@@ -671,17 +736,17 @@ flowchart TD
     A[Customer opens Available Vehicles] --> B[Select vehicle]
     B --> C{Status Available?}
     C -->|No| D[Show unavailable message]
-    C -->|Yes| E[Enter rental duration]
-    E --> F{Duration positive integer?}
+    C -->|Yes| E[Choose start date and duration]
+    E --> F{Valid dates and duration?}
     F -->|No| G[Show validation error]
-    F -->|Yes| H[Calculate dates and charge]
-    H --> I[Display confirmation]
+    F -->|Yes| H[Select driver, add-ons, promo]
+    H --> I[Calculate and display live total]
     I --> J{Customer confirms?}
     J -->|No| K[Cancel booking]
     J -->|Yes| L[Generate unique rental ID]
     L --> M[Create rental and mark vehicle rented]
     M --> N[Save rental and vehicle files]
-    N --> O[Generate bill]
+    N --> O[Generate HTML invoice]
     O --> P[Refresh table and show success]
 ```
 
@@ -721,15 +786,15 @@ sequenceDiagram
     participant RM as RentalManager
     participant FH as FileHandler
 
-    Customer->>Panel: Select vehicle and duration
+    Customer->>Panel: Select vehicle, dates, and options
     Panel->>VM: findVehicle(vehicleId)
     VM-->>Panel: Vehicle
-    Panel->>Panel: Validate availability/duration
+    Panel->>Panel: Validate blacklist, availability, date overlap, and promo
     Panel->>RM: bookVehicle(...)
     RM->>RM: Validate and create Rental
     RM->>RM: Set vehicle Rented
     RM-->>Panel: Rental or null
-    Panel->>FH: saveRentals/saveVehicles/generateBill
+    Panel->>FH: Save rental/vehicle and generate HTML invoice
     Panel-->>Customer: Success and rental ID
 ```
 
@@ -745,12 +810,11 @@ sequenceDiagram
     Admin->>RP: Select rental
     RP->>RM: findRental(rentalId)
     RM-->>RP: Rental
-    RP->>RP: Confirm physical return
-    RP->>RM: processReturn(rentalId)
-    RM->>RM: Set COMPLETED and vehicle Available
-    RM-->>RP: Success
-    RP->>FH: saveRentals/saveVehicles/generateBill
-    RP-->>Admin: Show success
+    RP->>RP: Inspect fuel and body condition
+    RP->>RP: Calculate overdue and settlement
+    RP->>RP: Set COMPLETED and preserve maintenance
+    RP->>FH: Save rental, vehicle, customer and regenerate HTML invoice
+    RP-->>Admin: Show settlement and offer invoice
 ```
 
 ## 20. Data Flow Diagrams
@@ -785,7 +849,7 @@ flowchart LR
     P5 <--> D1
     P4 <--> D1
     P4 <--> D2
-    P5 --> D4[(data/bills/*.txt)]
+    P5 --> D4[(data/bills/*.html)]
     P7[7.0 Backup] --> D5[(data/backups/*)]
     D1 --> P7
     D2 --> P7
@@ -800,23 +864,30 @@ No SQL database or JDBC configuration was identified. The application uses text 
 
 | File | Format | Purpose |
 |---|---|---|
-| `data/vehicles.txt` | `id|category|brand|model|registration|rate|status` | Vehicle records |
-| `data/customers.txt` | `id|name|username|password|phone` | Customer credentials and profiles |
-| `data/rentals.txt` | `id|customerId|vehicleId|rentalDate|returnDate|status` | Rental records |
-| `data/bills/<rentalId>_bill.txt` | Plain text | Bills |
-| `data/backups/<timestamp>/` | Copies of core files | Backup snapshots |
+| `data/vehicles.txt` | `id|category|brand|model|registration|rate|status|fitnessExpiry|totalRentals` | Vehicle records; legacy rows may omit trailing fields |
+| `data/customers.txt` | `id|name|username|password|phone|loyaltyPoints|blacklisted` | Customer profiles and account status; legacy rows may omit trailing fields |
+| `data/rentals.txt` | `id|customerId|vehicleId|rentalDate|returnDate|status|withDriver|addons|promoCode|finalTotal|inspectionNotes` | Booking, settlement, and inspection records; legacy rows may omit trailing fields |
+| `data/promos.txt` | `code|discountPercent|expiryDate|active` | Promo code records |
+| `data/bills/<rentalId>_invoice.html` | UTF-8 HTML | Printable invoice and return settlement |
+| `data/bills/<rentalId>_bill.txt` | Plain text | Legacy bill output |
+| User-selected `*.csv` | UTF-8 with BOM, RFC 4180 quoting | Rental and summary exports |
+| `data/backups/<timestamp>/` | Copies of vehicle/customer/rental/promo files | Backup snapshots |
+
+FileHandler sanitizes pipe and line-break characters on save, reads old rows with safe defaults, and writes each text file through a `.tmp` file followed by replacement. Atomicity is per file only; a multi-file booking or return can still be partially persisted if one save fails.
 
 ### 21.2 Vehicle Record
 
 | Logical field | Text column | Data type | Constraint |
 |---|---|---|---|
 | Vehicle ID | 1 | String | Unique in `VehicleManager` |
-| Category | 2 | String | Car/Bike/Truck from loader; UI offers Van/Truck |
+| Category | 2 | String | `Car`, `Bike`, `Truck`, or `Van` |
 | Brand | 3 | String | Required |
 | Model | 4 | String | Required |
 | Registration | 5 | String | Required in UI |
 | Daily rate | 6 | Double | Positive in UI |
-| Status | 7 | String | `Available` or `Rented` in memory |
+| Status | 7 | String | `Available`, `Rented`, or `Maintenance` |
+| Fitness expiry | 8 | ISO `LocalDate` or blank | Optional |
+| Total rentals | 9 | Integer | Non-negative; service due every tenth rental |
 
 ### 21.3 Customer Record
 
@@ -827,6 +898,8 @@ No SQL database or JDBC configuration was identified. The application uses text 
 | Username | 3 | String | Unique and case-insensitive |
 | Password | 4 | String | Plain text; required |
 | Phone | 5 | String | Required |
+| Loyalty points | 6 | Integer | Defaults to zero |
+| Blacklisted | 7 | Boolean | Defaults to false; blocks new bookings |
 
 ### 21.4 Rental Record
 
@@ -838,6 +911,20 @@ No SQL database or JDBC configuration was identified. The application uses text 
 | Rental date | 4 | ISO `LocalDate` | Required |
 | Return date | 5 | ISO `LocalDate` | Must be after rental date |
 | Status | 6 | String | `ACTIVE` or `COMPLETED` |
+| With driver | 7 | Boolean | Defaults to false |
+| Add-ons | 8 | String | Defaults to `NONE` |
+| Promo code | 9 | String | Defaults to `NONE` |
+| Final total | 10 | Double | Defaults to the legacy rental charge |
+| Inspection notes | 11 | String | Defaults to `NONE` |
+
+### 21.5 Promo Record
+
+| Logical field | Text column | Data type | Constraint |
+|---|---|---|---|
+| Code | 1 | String | Stored uppercase and unique |
+| Discount | 2 | Integer | Customer booking accepts 1–90%; model clamps to 0–100 |
+| Expiry date | 3 | ISO `LocalDate` or blank | Blank means no expiry |
+| Active | 4 | Boolean | Must be active and not expired to validate |
 
 ## 22. ER Model
 
@@ -859,7 +946,7 @@ No formal authorization framework or role object is used beyond separate dashboa
 | Customer list | Read/update/delete/history | Own profile only |
 | Rental list | Read/all rentals/process return | Own rentals |
 | Reports | Read | No UI |
-| Bill files | Generate/read through file system | Generate own bill |
+| Invoice files | Generate/open through application | Generate/open own invoice |
 
 ## 24. UI/UX Analysis
 
@@ -894,25 +981,25 @@ Administrator and customer dashboards use a fixed left sidebar and `CardLayout`.
 
 | Element | Specification |
 |---|---|
-| Primary navy | `#14213D` |
-| Royal blue | `#2563EB` |
-| Accent blue | `#3B82F6` |
-| Background | `#F8FAFC` |
-| Surface | `#FFFFFF` |
-| Text | `#0F172A` |
-| Muted text | `#64748B` |
-| Border | `#E2E8F0` |
-| Success | `#16A34A` |
-| Warning | `#F59E0B` |
-| Error | `#DC2626` |
-| Typography | Segoe UI, with 28px headings and 14px body |
-| Tables | 42px row height, navy headers, 38px header height |
-| Inputs | Light border and 9-12px internal padding |
-| Buttons | Bold 13px text, 10-16px padding, hand cursor |
+| Background | `#090A0F` |
+| Navy/sidebar | `#111420` |
+| Surface | `#161B2B` |
+| Field | `#0D111C` |
+| Cyan accent | `#00F0FF` |
+| Violet accent | `#9D4EDD` |
+| Success | `#39FF14` |
+| Warning | `#FCE803` |
+| Error | `#FF0055` |
+| Text / muted | `#E2E8F0` / `#64748B` |
+| Border / alternate row | `#1E293B` / `#141926` |
+| Typography | Consolas headings/buttons and Segoe UI body, with installed-font fallbacks |
+| Tables | 42px row height, dark rows, cyan headers, status badges |
+| Inputs | Dark fields with cyan caret and high-contrast text |
+| Feedback | Themed non-blocking toast banners for routine status messages |
 
 ### 24.5 Recommended UX Improvements
 
-- Add explicit calendar date pickers rather than duration-only booking.
+- Consider a dedicated calendar widget; the current booking dialog provides a start-date spinner and duration selector.
 - Move destructive actions behind confirmation dialogs consistently.
 - Provide accessible labels and keyboard navigation.
 - Add empty-state illustrations/messages.
@@ -925,13 +1012,13 @@ Administrator and customer dashboards use a fixed left sidebar and `CardLayout`.
 
 | Category | Technology | Purpose | Verification |
 |---|---|---|---|
-| Language | Java | Application implementation | 26 source `.java` files |
+| Language | Java | Application implementation | 42 source `.java` files |
 | UI | Java Swing | Desktop interface | `gui/*.java` |
 | Data storage | Pipe-delimited text | Local persistence | `data/*.txt`, `FileHandler` |
-| Runtime | Java runtime | Execute JAR | Java 25 runtime verified; JAR runtime compatibility previously required rebuilding |
-| Build | `javac` and `jar` CLI | Compile and package | No build file identified |
+| Runtime | Java runtime | Execute application | Java 25 used for compilation verification |
+| Build | `javac`, PowerShell launcher | Compile and run | `run.ps1 -BuildOnly`; `run.bat` launches on Windows |
 | IDE | VS Code / Java extension | Source development and launch | Environment evidence |
-| Version control | Not identified | Not identified | No git repository metadata identified |
+| Version control | Git/GitHub | Source history and remote hosting | Configured `origin` remote |
 | Dependencies | JDK/Swing only | Standard library application | No external JAR dependencies identified |
 
 No `pom.xml`, `build.gradle`, Java module descriptor, SQL driver, or dependency manifest was identified.
@@ -943,6 +1030,7 @@ flowchart LR
     Login[LoginFrame] --> CM[CustomerManager]
     Login --> AD[AdminDashboard]
     Login --> CD[CustomerDashboard]
+    Login --> PM[PromoManager]
     AD --> VP[VehiclePanel]
     AD --> CP[CustomerPanel]
     AD --> RP[RentalPanel]
@@ -953,11 +1041,16 @@ flowchart LR
     VP --> VM[VehicleManager]
     CP --> CM
     RP --> RM[RentalManager]
+    RP2 --> PM
     AV --> RM
     AV --> VM
+    AV --> PM
     CR --> RM
     PR --> CM
     Managers[Managers] --> FH[FileHandler]
+    RP --> IG[InvoiceGenerator]
+    RP2 --> CE[CsvExporter]
+    RP --> CE
 ```
 
 ## 27. Non-Functional Requirements
@@ -968,10 +1061,12 @@ flowchart LR
 |---|---|
 | Performance | In-memory `ArrayList` collections provide small-scale local operations |
 | Reliability | Text files and backup snapshots; no transaction guarantees |
-| Usability | Swing dialogs and modern sidebar components |
+| Persistence | Individual files are written through temporary files and replacement moves; legacy shorter rows load with defaults |
+| Usability | Responsive Swing sidebars, live filters, structured booking/inspection dialogs, and toast feedback |
 | Maintainability | Package separation and manager/domain classes |
 | Compatibility | Desktop JDK, Swing, local filesystem |
-| Error handling | `IOException`/`RuntimeException` catches and user dialogs |
+| Error handling | Save helpers report failure; UI shows operation errors rather than success when a save fails |
+| Exports | HTML values are escaped; CSV fields use RFC 4180 quoting and UTF-8 BOM |
 
 ### Target Requirements
 
@@ -1007,7 +1102,7 @@ flowchart LR
 | Data file protection | No permissions or encryption |
 | Session management | No session token or timeout |
 | Duplicate concurrency | No file locking |
-| Input sanitization | Minimal; pipe characters could corrupt text formats |
+| Input sanitization | FileHandler replaces pipes and line breaks before writing; passwords remain plain text |
 
 ### Recommendations
 
@@ -1015,7 +1110,7 @@ flowchart LR
 2. Persist a migration/rehash indicator.
 3. Use a database and server-side role authorization.
 4. Protect customer data files using OS permissions.
-5. Validate and escape pipe, newline, and control characters.
+5. Continue validating all user input and extend sanitization to other control characters where needed.
 6. Add audit records for rental and administrative actions.
 7. Rotate administrator credentials through a secure configuration mechanism; the application now reads the password from `RENTWHEELS_ADMIN_PASSWORD`.
 
@@ -1052,10 +1147,11 @@ flowchart LR
 
 ### Integration Testing
 
-- Login to dashboard
-- Booking from UI through manager and files
-- Return through UI through bill and status updates
-- Backup with live data files
+- Verify manager wiring from login through admin/customer dashboard.
+- Round-trip legacy and extended vehicle/customer/rental/promo rows through FileHandler.
+- Verify startup reconciliation marks active rentals as rented and preserves maintenance.
+- Exercise booking options, promo validation, overlap checks, return settlement, loyalty persistence, invoices, and CSV export.
+- Verify backup includes all four persistent record files.
 
 ### Functional Testing
 
@@ -1084,8 +1180,14 @@ flowchart LR
 
 - Administrator workflow
 - Customer workflow
-- Bill accuracy
+- Invoice and settlement accuracy
 - Backup restore
+
+### Verification Performed
+
+- `.\run.ps1 -BuildOnly` compiled all project sources successfully with JDK 25.
+- Isolated headless smoke checks covered file round-trips, active/maintenance reconciliation, promo validation, overdue calculations, loyalty persistence, CSV BOM/escaping, panel construction, vehicle live filters, maintenance toggle, promo creation, and fleet-alert counts.
+- Full interactive desktop acceptance (login and modal confirmation/browser flows) remains a manual verification item.
 
 ## 31. Test Cases
 
@@ -1104,62 +1206,69 @@ flowchart LR
 | TC-011 | Vehicle | Update available vehicle | Record and file updated | High |
 | TC-012 | Customer | Update name/phone | Customer updated and saved | Medium |
 | TC-013 | Customer | Delete active-rental customer | Deletion blocked | High |
-| TC-014 | Booking | Select available vehicle and 3 days | ACTIVE rental and ৳ charge equals daily rate × 3 | High |
+| TC-014 | Booking | Select available vehicle and 3 days with no options | ACTIVE rental and ৳ charge equals daily rate × 3 | High |
 | TC-015 | Booking | Enter zero duration | Booking denied | High |
 | TC-016 | Booking | Enter nonnumeric duration | Validation error | High |
 | TC-017 | Booking | Select rented vehicle | Booking denied | High |
 | TC-018 | Booking | Generate rental ID | No collision with existing IDs | High |
-| TC-019 | Return | Process active rental | COMPLETED; vehicle Available; bill generated | High |
+| TC-019 | Return | Process active rental | COMPLETED; vehicle Available unless maintained; invoice regenerated | High |
 | TC-020 | Return | Process completed rental | Already-completed error | High |
-| TC-021 | Bill | Generate bill | Correct rental/customer/vehicle/dates/days/rate/total | High |
+| TC-021 | Invoice | Generate invoice | Correct escaped rental/customer/vehicle/date/options/final-total fields | High |
 | TC-022 | Rental filter | Filter active/completed | Correct rows returned | Medium |
 | TC-023 | Reports | Change status or data | Metrics refresh to actual data | High |
-| TC-024 | Backup | Wait for interval | Timestamped copies of three data files exist | Medium |
+| TC-024 | Backup | Wait for interval | Timestamped copies of four data files exist | Medium |
 | TC-025 | Startup | Missing data file | Managers start without crash | High |
 | TC-026 | Startup | Malformed text row | Row skipped; application remains usable | High |
 | TC-027 | Persistence | Save and restart | Records and statuses load correctly | High |
 | TC-028 | Profile | Blank name/phone | Update denied | Medium |
 | TC-029 | Profile | New password | Password updated and saved | Medium |
 | TC-030 | UI | Resize to supported window | No major overlap or clipped controls | Medium |
+| TC-031 | Vehicle filters | Type keyword/change category/sort | Table updates immediately and category/sort are applied | Medium |
+| TC-032 | Blacklist | Blacklisted customer starts a booking | Booking is blocked with an explanatory error | High |
+| TC-033 | Booking conflict | Select dates overlapping an active rental | Booking is rejected | High |
+| TC-034 | Booking pricing | Add driver, add-ons, and valid promo | Live breakdown and final total include each item/discount | High |
+| TC-035 | Promo management | Add duplicate/invalid/valid promo | Invalid promo rejected; valid unique promo persists and validates | High |
+| TC-036 | Return | Overdue return with inspection fees | Late, fuel, and damage fees update final total and invoice | High |
+| TC-037 | Loyalty | On-time return with no damage, then restart | 10 points are awarded and remain persisted | High |
+| TC-038 | Fleet alerts | Maintenance/fitness-expiring/service-due vehicle | Alert row/count and vehicle highlight are shown | Medium |
+| TC-039 | Persistence | Load legacy rows with missing new columns | Safe defaults are used without startup failure | High |
+| TC-040 | CSV export | Export values with commas/quotes/newlines and BDT | UTF-8 BOM and CSV escaping preserve columns/currency | Medium |
+| TC-041 | Invoice | Dynamic customer/vehicle strings contain HTML characters | Invoice escapes values and can be opened when supported | Medium |
+| TC-042 | Backup | Wait for interval with promo data present | Vehicle, customer, rental, and promo files are copied | Medium |
 
 ## 32. Project Limitations
 
 1. Text files do not provide relational constraints or transactions.
-2. Passwords are stored in plain text.
-3. Startup reloads vehicles as `Available`, regardless of saved status.
-4. Rental loading may mark a vehicle rented only by recreated active rentals.
-5. There is no payment or payment status model.
-6. There is no explicit rental conflict calendar.
-7. The UI offers “Van/Truck” while domain/loader recognizes `Truck`.
-8. There is no formal test suite in the repository.
-9. No Maven/Gradle build configuration or reproducible dependency setup exists.
-10. Concurrent instances can overwrite text files.
-11. No restore UI exists for backup files.
-12. No audit logging exists.
-13. The JAR and source should be rebuilt against one documented Java runtime.
+2. Customer passwords are stored in plain text.
+3. Atomic replacement applies to each file individually; booking/return changes spanning multiple files are not transactional.
+4. There is no payment or payment status model.
+5. Conflict checks cover active rentals; there is no reservation-hold lifecycle or concurrent booking service.
+6. Maintenance is represented as a status/alert, without maintenance history or work orders.
+7. There is no formal automated test suite in the repository.
+8. No Maven/Gradle build configuration exists; the Windows PowerShell launcher is the current compile/run path.
+9. Concurrent instances can overwrite text files.
+10. No restore UI exists for backup files.
+11. No audit logging exists.
+12. The project is currently compiled with JDK 25; other runtime versions are not certified.
 
 ## 33. Development Roadmap
 
 ### Immediate Improvements
 
-1. Add a documented Java runtime and reproducible build script.
-2. Fix vehicle status restoration on startup.
-3. Add pipe/newline validation and atomic file writes.
-4. Add formal unit tests.
-5. Add field-level validation.
-6. Add restore and backup health messages.
-7. Add customer deletion history constraints.
+1. Add a formal automated test suite for model, persistence, booking, and settlement behavior.
+2. Add restore verification and backup health reporting.
+3. Add durable customer deletion/history constraints.
+4. Complete desktop accessibility and interactive acceptance testing.
 
 ### Short-Term Development
 
 1. Migrate to SQLite or a relational database.
 2. Introduce password hashing.
-3. Add explicit rental start and end date selection.
-4. Add vehicle reservation/date overlap checks.
-5. Add payment status and invoice persistence.
-6. Add audit and search logs.
-7. Add print/PDF invoice support.
-8. Improve report charts and export.
+3. Add a reservation lifecycle and concurrency-safe date availability.
+4. Add payment status/collection and audit records.
+5. Add database-backed persistence and multi-file transactions.
+6. Add native PDF generation if browser printing is insufficient.
+7. Improve report charts and fleet maintenance workflows.
 
 ### Long-Term Enhancements
 
@@ -1178,27 +1287,30 @@ flowchart LR
 | Successful valid authentication | 100% for seeded/registered credentials |
 | Invalid authentication rejection | 100% |
 | Booking charge accuracy | 100% where rate and duration are valid |
-| Vehicle status consistency | No active rental with its vehicle left Available |
-| Return consistency | 100% of confirmed returns produce COMPLETED + Available |
-| Bill accuracy | All fields match rental/vehicle/customer data |
+| Vehicle status consistency | Active rentals reconcile to Rented; Maintenance remains preserved |
+| Return consistency | Confirmed returns complete with correct vehicle status and settlement |
+| Invoice accuracy | Dynamic invoice fields and final total match stored rental/customer/vehicle data |
 | Persistence after restart | 100% of valid records reload |
 | Malformed row handling | No startup crash |
+| Promo validation | Only active, unexpired promos can be used |
+| Loyalty persistence | Qualifying returns award points that survive restart |
+| CSV compatibility | UTF-8 BOM and RFC 4180 escaping preserve spreadsheet data |
 | Backup | Complete snapshot every five minutes where files exist |
 | Navigation | All implemented sidebar entries open correct content |
 
 ## 35. Acceptance Criteria
 
-- The JAR/application launches with a documented supported Java runtime.
+- The application compiles with `run.ps1 -BuildOnly` and launches through `run.bat` or the documented Java commands.
 - Administrator and customer users can reach their own dashboards.
 - Invalid credentials are rejected.
 - Valid registrations are stored and survive restart.
-- Vehicles can be created, viewed, updated, searched, and deleted according to status rules.
-- A customer cannot book an unavailable vehicle.
-- Valid duration produces correct dates and charge.
-- A booking updates vehicle status and persists rental data.
-- An administrator can return an active rental.
-- A return updates both statuses and generates a bill.
-- Reports reflect live manager data.
+- Vehicles support all four categories, live filters, fitness/service alerts, and maintenance toggling.
+- Blacklisted customers and customers selecting overlapping active-rental dates cannot book.
+- Booking totals include selected driver, add-ons, and valid promotion discounts.
+- A booking updates vehicle status/count, persists rental data, and generates an HTML invoice.
+- An administrator can inspect and return an active rental with late/fuel/damage settlement.
+- Qualifying on-time undamaged returns award loyalty points and persist them.
+- Reports show final-total revenue, fleet alerts, and promo management; CSV exports preserve BDT and quoting.
 - Logout returns to login.
 - Core text files remain readable after normal CRUD operations.
 - No button leaves a documented unhandled crash path.
@@ -1213,12 +1325,18 @@ flowchart LR
 | COMPLETED | Rental return has been processed |
 | Daily rate | Charge in BDT for one rental day |
 | Rental duration | Number of whole days between rental and return dates |
+| Fitness expiring | Fitness date is expired or within seven days |
+| Service due | Rental count is a positive multiple of ten |
+| Loyalty tier | Bronze below 50 points, Silver from 50, Gold from 100 |
+| Blacklisted | Customer account is restricted from new bookings |
+| Promo code | Active, unexpired discount code applied at booking |
+| Final total | Booking total after options/discount and later return adjustments |
 | Manager | In-memory collection and business-logic class |
 | Swing | Java standard desktop UI toolkit |
 | Data file | Pipe-delimited text file under `data/` |
 | Backup snapshot | Timestamped copy of core data files |
-| Bill | Plain-text invoice generated for a rental |
+| Invoice | HTML rental/settlement document that can be printed or saved as PDF by a browser |
 
 ## 37. Conclusion
 
-The Rent A Car Management System is a complete small-scale Swing desktop prototype for vehicle, customer, booking, return, reporting, and local backup operations. The implementation is technically coherent and usable for local academic or operational demonstration, but a production deployment would require database migration, password security, atomic persistence, explicit authorization, payment support, overlap-safe booking, and reproducible build/deployment configuration.
+The Rent A Car Management System is a small-scale Swing desktop application for fleet, customer, booking, return settlement, promotions, invoices, reporting, and local backups. The Stage 1–4 feature set is implemented and compiles with the documented JDK. Production deployment would still require password hashing, database-backed transactions and concurrency control, payment support, stronger authorization, and a formal automated test suite.

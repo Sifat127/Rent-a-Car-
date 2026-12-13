@@ -63,6 +63,23 @@ public class VehicleManager {
         return true;
     }
 
+    public boolean replaceVehicle(String vehicleId, Vehicle replacement) {
+        if (vehicleId == null || replacement == null
+                || replacement.getVehicleId() == null
+                || !vehicleId.equalsIgnoreCase(replacement.getVehicleId())) {
+            return false;
+        }
+
+        for (int index = 0; index < vehicles.size(); index++) {
+            if (vehicles.get(index).getVehicleId()
+                    .equalsIgnoreCase(vehicleId)) {
+                vehicles.set(index, replacement);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public ArrayList<Vehicle> getAllVehicles() {
         return new ArrayList<>(vehicles);
     }
